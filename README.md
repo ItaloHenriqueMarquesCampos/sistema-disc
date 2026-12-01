@@ -4,7 +4,7 @@
 
 Sistema web de avaliação comportamental pela metodologia **DISC** (Dominância, Influência, Estabilidade e Conformidade). A pessoa preenche seus dados, responde ao questionário e, ao final, vê o resultado em gráficos e baixa um relatório completo em **PDF**.
 
-Todo o processamento acontece **no navegador**: dados e respostas não são enviados para nenhum servidor. O progresso fica salvo apenas no `localStorage` do próprio navegador, para a pessoa poder continuar de onde parou.
+O processamento acontece **no navegador**, e o progresso fica salvo no `localStorage` para a pessoa poder continuar de onde parou. Ao concluir, o resultado (resumo + PDF) é enviado automaticamente para o e-mail do responsável e guardado na pasta **Testes DISC** do Gmail, por meio de um Google Apps Script na conta dele. Veja [`apps-script/README.md`](apps-script/README.md).
 
 ## Como funciona
 
@@ -27,8 +27,7 @@ Veja um exemplo em [`exemplo-relatorio.pdf`](exemplo-relatorio.pdf). Para ver um
 - HTML, CSS e JavaScript puros (sem framework e sem etapa de build)
 - Gráficos em SVG desenhados pelo próprio sistema
 - [html2canvas](https://html2canvas.hertzen.com/) + [jsPDF](https://github.com/parallax/jsPDF) para gerar o PDF no navegador (incluídos em `vendor/`)
-
-Nenhum backend é utilizado — a aplicação é 100% frontend.
+- [Google Apps Script](https://developers.google.com/apps-script) para receber os resultados e salvá-los no Gmail (opcional: com `endpoint` vazio em `js/config.js`, nada é enviado)
 
 ## Como executar localmente
 
@@ -47,7 +46,9 @@ css/report.css    layout A4 do relatório em PDF
 js/data.js        fatores, perguntas, padrões e textos
 js/charts.js      cálculo do perfil e gráficos SVG
 js/report.js      montagem das páginas e geração do PDF
-js/app.js         fluxo: início → dados → questionário → resultado
+js/app.js         fluxo: início → dados → questionário → resultado → envio
+js/config.js      URL do receptor (Google Apps Script)
+apps-script/      script que salva cada teste no Gmail, com instruções
 vendor/           html2canvas e jsPDF
 ```
 

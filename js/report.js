@@ -270,19 +270,22 @@ window.DiscReport = (function () {
     return cover(p, r) + bodies.map(([s, b], i) => page(i + 2, total, s, b, p)).join('');
   }
 
-  async function toPdf(container, filename, onProgress) {
+  async function makePdf(container, onProgress) {
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     const pages = container.querySelectorAll('.pg');
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     for (let i = 0; i < pages.length; i++) {
       onProgress && onProgress(i + 1, pages.length);
-      const canvas = await html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: 794 });
-      const img = canvas.toDataURL('image/jpeg', 0.92);
+      const canvas = await html2canvas(pages[i], { scale: 1.8, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: 794 });
+      const img = canvas.toDataURL('image/jpeg', 0.88);
       if (i > 0) pdf.addPage();
       pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
-    const blob = pdf.output('blob');
+    return pdf.output('blob');
+  }
+
+  async function savePdf(blob, filename) {
     // Dentro do Claude (artifact) o download passa pela capacidade "downloads"; fora dele, download normal.
     if (window.claude && typeof window.claude.use === 'function') {
       const dl = await window.claude.use('downloads');
@@ -294,5 +297,5 @@ window.DiscReport = (function () {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  return { build, toPdf, esc };
+  return { build, makePdf, savePdf, esc };
 })();

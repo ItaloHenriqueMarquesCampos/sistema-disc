@@ -4,6 +4,8 @@
   const E = window.DiscEngine, R = window.DiscReport, esc = R.esc;
   const KEY = 'perfil-disc-v1';
   const app = document.getElementById('app');
+  const ENDPOINT = ((window.DISC_CONFIG || {}).endpoint || '').trim();
+  let pdfCache = null; // { key, promise }
 
   let st = load() || { screen: 'home', person: {}, answers: {}, step: 0, done: false };
 
@@ -80,7 +82,7 @@
           <label>Nível<select name="nivel">${opt(NIVEIS, p.nivel)}</select></label>
           <label>Tempo de experiência<select name="experiencia">${opt(['Menos de 1 ano', '1 a 3 anos', '3 a 5 anos', '5 a 10 anos', 'Mais de 10 anos'], p.experiencia)}</select></label>
           <label class="full">Objetivo da avaliação *<select name="objetivo" required>${opt(OBJETIVOS, p.objetivo)}</select></label>
-          <label class="check full"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} required> Entendo que o DISC é uma autoavaliação de comportamento, que não existe perfil certo ou errado e que meus dados ficam apenas neste navegador. *</label>
+          <label class="check full"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} required> Entendo que o DISC é uma autoavaliação de comportamento, que não existe perfil certo ou errado e ${ENDPOINT ? 'que, ao concluir, meus dados e o resultado serão enviados ao responsável pela avaliação' : 'que meus dados ficam apenas neste navegador'}. *</label>
           <div class="err full" id="err"></div>
           <div class="actions full"><button type="button" class="btn ghost" data-go="home">Voltar</button><button class="btn primary">Ir para o questionário</button></div>
         </form>
@@ -173,6 +175,7 @@
             <button class="btn primary lg" data-act="pdf">⬇ Baixar relatório em PDF</button>
             <button class="btn ghost" data-act="preview">Pré-visualizar relatório</button>
             <button class="btn link" data-act="redo">Refazer o teste</button>
+            <div id="sendStatus" class="send-status" hidden></div>
           </div>
         </div>
         <div class="kpis">
@@ -203,21 +206,95 @@
         <div class="callout"><b>Lembre-se:</b> o DISC mostra tendências de comportamento em um momento da vida. Ele não mede competência nem caráter e não deve ser usado isoladamente para decisões sobre pessoas.</div>
         <div id="preview" class="preview" hidden></div>
       </section>`;
+    setTimeout(autoSend, 400);
+  }
+
+  /* PDF gerado uma vez por resultado e reaproveitado no download e no envio. */
+  function getPdf(onProgress) {
+    const key = JSON.stringify([st.answers, st.person]);
+    if (pdfCache && pdfCache.key === key) return pdfCache.promise;
+    const box = document.createElement('div');
+    document.getElementById('reportRoot').appendChild(box);
+    box.innerHTML = R.build(st.person, E.compute(st.answers));
+    const promise = R.makePdf(box, onProgress).finally(() => box.remove());
+    pdfCache = { key, promise };
+    promise.catch(() => { if (pdfCache && pdfCache.promise === promise) pdfCache = null; });
+    return promise;
+  }
+
+  function fileName() {
+    const nome = (st.person.nome || 'participante').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return `Relatorio-DISC_${nome}.pdf`;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((ok, fail) => {
+      const fr = new FileReader();
+      fr.onload = () => ok(String(fr.result).split(',')[1]);
+      fr.onerror = () => fail(fr.error);
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function setSend(state) {
+    const el = document.getElementById('sendStatus');
+    if (!el) return;
+    el.hidden = false;
+    el.className = 'send-status ' + state;
+    el.innerHTML = {
+      sending: '<span class="dot"></span> Registrando o resultado…',
+      ok: '✓ Resultado registrado',
+      fail: 'Não foi possível registrar o resultado. <button class="btn link" data-act="resend">Tentar novamente</button>'
+    }[state];
+  }
+
+  /* Envia o resultado (resumo + PDF) para o e-mail do responsável, via Google Apps Script. */
+  let sending = false;
+  async function autoSend() {
+    if (!ENDPOINT || st.demo || !st.done || sending) return;
+    if (st.sent) return setSend('ok');
+    sending = true; setSend('sending');
+    try {
+      const r = E.compute(st.answers), p = st.person;
+      const pdf = await blobToBase64(await getPdf());
+      const payload = {
+        nome: p.nome, email: p.email || '', cargo: p.cargo || '', area: p.area || '', empresa: p.empresa || '',
+        nivel: p.nivel || '', experiencia: p.experiencia || '', objetivo: p.objetivo || '', data: p.data,
+        padrao: r.code, nomePadrao: r.pattern[0], predominante: r.primary,
+        notas: r.scores, intensidade: Object.fromEntries(FACTORS.map((f) => [f, E.to100(r.scores[f])])),
+        respostas: st.answers, arquivo: fileName(), pdf
+      };
+      const body = JSON.stringify(payload);
+      let ok = false;
+      try {
+        const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+        const j = await res.json();
+        ok = !!(j && j.ok);
+        if (!ok) console.warn('Envio recusado:', j);
+      } catch (e) {
+        // Sem leitura da resposta (CORS): envia em modo opaco e considera registrado.
+        await fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+        ok = true;
+      }
+      if (!ok) throw new Error('envio recusado');
+      st.sent = true; save(); setSend('ok');
+    } catch (e) {
+      console.error(e); setSend('fail');
+    } finally { sending = false; }
   }
 
   async function downloadPdf() {
-    const r = E.compute(st.answers), p = st.person;
-    const root = document.getElementById('reportRoot');
-    root.innerHTML = R.build(p, r);
     const ov = document.getElementById('overlay'); ov.hidden = false;
     const sub = document.getElementById('ovSub');
+    sub.textContent = 'Preparando as páginas';
     try {
-      const nome = (p.nome || 'participante').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-      await R.toPdf(root, `Relatorio-DISC_${nome}.pdf`, (i, n) => { sub.textContent = `Página ${i} de ${n}`; });
+      const blob = await getPdf((i, n) => { sub.textContent = `Página ${i} de ${n}`; });
+      ov.hidden = true;
+      await R.savePdf(blob, fileName());
     } catch (e) {
       console.error(e);
       if (!(e && e.code === 'declined')) showMsg('Não foi possível baixar o PDF aqui. Tente novamente ou abra em outro navegador.');
-    } finally { ov.hidden = true; root.innerHTML = ''; }
+    } finally { ov.hidden = true; }
   }
 
   function showMsg(m) {
@@ -251,14 +328,16 @@
     if (a === 'next') return nextStep();
     if (a === 'pdf') return downloadPdf();
     if (a === 'preview') return preview();
+    if (a === 'resend') return autoSend();
   });
 
   // ?demo=1 preenche respostas aleatórias para demonstração
   if (/[?&]demo/.test(location.search)) {
-    st = { screen: 'result', step: 3, done: true, answers: {}, person: { nome: 'Pessoa Demonstração', cargo: 'Analista de Projetos', area: 'Operações', empresa: 'Empresa Exemplo', nivel: 'Analista / técnico', experiencia: '3 a 5 anos', objetivo: 'Autoconhecimento', consent: true, data: new Date().toISOString() } };
+    st = { screen: 'result', step: 3, done: true, demo: true, answers: {}, person: { nome: 'Pessoa Demonstração', cargo: 'Analista de Projetos', area: 'Operações', empresa: 'Empresa Exemplo', nivel: 'Analista / técnico', experiencia: '3 a 5 anos', objetivo: 'Autoconhecimento', consent: true, data: new Date().toISOString() } };
     const m = location.search.match(/demo=(\d),(\d),(\d),(\d)/);
     const bias = m ? { D: +m[1], I: +m[2], S: +m[3], C: +m[4] } : { D: 1, I: 4, S: 3, C: 2 };
     QUESTIONS.forEach((q) => { let pos = Math.max(0, Math.min(5, bias[q.f] + Math.round(Math.random() * 2 - 1))); st.answers[q.id] = q.inv ? 5 - pos : pos; });
   }
+  if (ENDPOINT) document.getElementById('footNote').textContent = 'Ao concluir o teste, seus dados e o resultado são enviados ao responsável pela avaliação. Metodologia baseada no modelo de William M. Marston.';
   render();
 })();
