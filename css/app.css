@@ -65,6 +65,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; margin-top: 22px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
 .form .full { grid-column: 1 / -1; }
+.form .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 .form input, .form select { font: inherit; font-weight: 400; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--navy); }
 .form input:focus, .form select:focus { border-color: var(--blue); }
 .form .check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 500; color: #33465f; background: var(--bg); padding: 14px; border-radius: 12px; line-height: 1.45; }
@@ -123,7 +124,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .fx-h strong { display: block; color: var(--c); }
 .fx-h span { font-size: 12px; color: var(--muted); }
 .fx p { margin: 12px 16px; font-size: 13.5px; line-height: 1.5; }
-.send-status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.send-status { font-size: 13px; max-width: 320px; text-align: center; color: var(--muted); display: flex; align-items: center; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .send-status.ok { color: var(--green); font-weight: 600; }
 .send-status.fail { color: #C0392B; }
 .send-status .btn.link { padding: 0; font-size: 13px; color: inherit; }

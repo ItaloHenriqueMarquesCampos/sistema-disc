@@ -55,10 +55,10 @@
       <section class="how">
         <h2>Como funciona</h2>
         <div class="how-grid">
-          <div class="how-card"><span>1</span><b>Preencha seus dados</b><p>Nome, cargo e objetivo da avaliação aparecem no relatório.</p></div>
+          <div class="how-card"><span>1</span><b>Preencha seus dados</b><p>Nome, e-mail, cargo e objetivo da avaliação aparecem no relatório.</p></div>
           <div class="how-card"><span>2</span><b>Responda 40 linhas</b><p>Cada linha traz duas frases opostas. Marque, entre seis posições, a que mais se parece com você. Não há posição neutra.</p></div>
           <div class="how-card"><span>3</span><b>Veja os gráficos</b><p>Colunas, radar, distribuição, mapa dos estilos, eixos de ritmo e foco e mais.</p></div>
-          <div class="how-card"><span>4</span><b>Baixe o PDF</b><p>Relatório organizado com perfil, comunicação, liderança, equipes e plano de desenvolvimento.</p></div>
+          <div class="how-card"><span>4</span><b>Receba o PDF</b><p>${ENDPOINT ? 'O relatório chega no seu e-mail e também pode ser baixado na hora' : 'Baixe o relatório'}, com perfil, comunicação, liderança, equipes e plano de desenvolvimento.</p></div>
         </div>
         <div class="callout"><b>Não existe perfil certo ou errado.</b> Responda pensando em como você costuma agir no trabalho, e não em como gostaria de ser. Tentar “acertar” o teste gera um perfil confuso, que não ajuda ninguém.</div>
       </section>`;
@@ -75,14 +75,14 @@
         <p class="muted">Essas informações identificam o relatório. Campos com * são obrigatórios.</p>
         <form id="form" class="form" novalidate>
           <label class="full">Nome completo *<input name="nome" required maxlength="80" value="${esc(p.nome || '')}" autocomplete="name"></label>
-          <label>E-mail<input name="email" type="email" maxlength="100" value="${esc(p.email || '')}" autocomplete="email"></label>
+          <label class="full">E-mail *<input name="email" type="email" required maxlength="100" value="${esc(p.email || '')}" autocomplete="email" inputmode="email" placeholder="voce@exemplo.com"><small class="hint">${ENDPOINT ? 'Seu relatório em PDF será enviado para este e-mail ao concluir o teste.' : 'Usado para identificar o seu relatório.'}</small></label>
           <label>Cargo / função *<input name="cargo" required maxlength="80" value="${esc(p.cargo || '')}"></label>
           <label>Área / departamento<input name="area" maxlength="80" value="${esc(p.area || '')}"></label>
           <label>Empresa / organização<input name="empresa" maxlength="80" value="${esc(p.empresa || '')}" autocomplete="organization"></label>
           <label>Nível<select name="nivel">${opt(NIVEIS, p.nivel)}</select></label>
           <label>Tempo de experiência<select name="experiencia">${opt(['Menos de 1 ano', '1 a 3 anos', '3 a 5 anos', '5 a 10 anos', 'Mais de 10 anos'], p.experiencia)}</select></label>
           <label class="full">Objetivo da avaliação *<select name="objetivo" required>${opt(OBJETIVOS, p.objetivo)}</select></label>
-          <label class="check full"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} required> Entendo que o DISC é uma autoavaliação de comportamento, que não existe perfil certo ou errado e ${ENDPOINT ? 'que, ao concluir, meus dados e o resultado serão enviados ao responsável pela avaliação' : 'que meus dados ficam apenas neste navegador'}. *</label>
+          <label class="check full"><input type="checkbox" name="consent" ${p.consent ? 'checked' : ''} required> Entendo que o DISC é uma autoavaliação de comportamento, que não existe perfil certo ou errado e ${ENDPOINT ? 'que, ao concluir, receberei o relatório no meu e-mail e meus dados e o resultado serão enviados ao responsável pela avaliação' : 'que meus dados ficam apenas neste navegador'}. *</label>
           <div class="err full" id="err"></div>
           <div class="actions full"><button type="button" class="btn ghost" data-go="home">Voltar</button><button class="btn primary">Ir para o questionário</button></div>
         </form>
@@ -95,7 +95,8 @@
       const miss = [];
       if (!np.nome) miss.push('nome'); if (!np.cargo) miss.push('cargo'); if (!np.objetivo) miss.push('objetivo');
       if (!np.consent) miss.push('concordância');
-      if (np.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(np.email)) miss.push('e-mail válido');
+      if (!np.email) miss.push('e-mail');
+      else if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(np.email)) miss.push('e-mail válido');
       if (miss.length) { document.getElementById('err').textContent = 'Preencha: ' + miss.join(', ') + '.'; return; }
       st.person = np; go('quiz');
     });
@@ -236,14 +237,18 @@
     });
   }
 
-  function setSend(state) {
+  function setSend(state, info) {
     const el = document.getElementById('sendStatus');
     if (!el) return;
     el.hidden = false;
     el.className = 'send-status ' + state;
     el.innerHTML = {
       sending: '<span class="dot"></span> Registrando o resultado…',
-      ok: '✓ Resultado registrado',
+      ok: {
+        enviado: `✓ Relatório enviado para <b>${esc(st.person.email || '')}</b>`,
+        limite: '✓ Resultado registrado. O limite de envios para este e-mail foi atingido: baixe o PDF acima.',
+        erro: '✓ Resultado registrado, mas não foi possível enviar para o seu e-mail: baixe o PDF acima.'
+      }[info] || '✓ Resultado registrado',
       fail: 'Não foi possível registrar o resultado. <button class="btn link" data-act="resend">Tentar novamente</button>'
     }[state];
   }
@@ -252,8 +257,10 @@
   let sending = false;
   async function autoSend() {
     if (!ENDPOINT || st.demo || !st.done || sending) return;
-    if (st.sent) return setSend('ok');
+    if (st.sent) return setSend('ok', st.sentInfo);
     sending = true; setSend('sending');
+    const sendingEl = document.getElementById('sendStatus');
+    if (sendingEl && st.person.email) sendingEl.innerHTML = `<span class="dot"></span> Enviando o relatório para <b>${esc(st.person.email)}</b>…`;
     try {
       const r = E.compute(st.answers), p = st.person;
       const pdf = await blobToBase64(await getPdf());
@@ -265,11 +272,11 @@
         respostas: st.answers, arquivo: fileName(), pdf
       };
       const body = JSON.stringify(payload);
-      let ok = false;
+      let ok = false, info;
       try {
         const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
         const j = await res.json();
-        ok = !!(j && j.ok);
+        ok = !!(j && j.ok); info = j && j.participante;
         if (!ok) console.warn('Envio recusado:', j);
       } catch (e) {
         // Sem leitura da resposta (CORS): envia em modo opaco e considera registrado.
@@ -277,7 +284,7 @@
         ok = true;
       }
       if (!ok) throw new Error('envio recusado');
-      st.sent = true; save(); setSend('ok');
+      st.sent = true; st.sentInfo = info; save(); setSend('ok', info);
     } catch (e) {
       console.error(e); setSend('fail');
     } finally { sending = false; }
@@ -338,6 +345,6 @@
     const bias = m ? { D: +m[1], I: +m[2], S: +m[3], C: +m[4] } : { D: 1, I: 4, S: 3, C: 2 };
     QUESTIONS.forEach((q) => { let pos = Math.max(0, Math.min(5, bias[q.f] + Math.round(Math.random() * 2 - 1))); st.answers[q.id] = q.inv ? 5 - pos : pos; });
   }
-  if (ENDPOINT) document.getElementById('footNote').textContent = 'Ao concluir o teste, seus dados e o resultado são enviados ao responsável pela avaliação. Metodologia baseada no modelo de William M. Marston.';
+  if (ENDPOINT) document.getElementById('footNote').textContent = 'Ao concluir o teste, você recebe o relatório no seu e-mail, e seus dados e o resultado são enviados ao responsável pela avaliação. Metodologia baseada no modelo de William M. Marston.';
   render();
 })();

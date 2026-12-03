@@ -4,11 +4,11 @@
 
 Sistema web de avaliação comportamental pela metodologia **DISC** (Dominância, Influência, Estabilidade e Conformidade). A pessoa preenche seus dados, responde ao questionário e, ao final, vê o resultado em gráficos e baixa um relatório completo em **PDF**.
 
-O processamento acontece **no navegador**, e o progresso fica salvo no `localStorage` para a pessoa poder continuar de onde parou. Ao concluir, o resultado (resumo + PDF) é enviado automaticamente para o e-mail do responsável e guardado na pasta **Testes DISC** do Gmail, por meio de um Google Apps Script na conta dele. Veja [`apps-script/README.md`](apps-script/README.md).
+O processamento acontece **no navegador**, e o progresso fica salvo no `localStorage` para a pessoa poder continuar de onde parou. Ao concluir, a pessoa recebe o relatório em PDF no e-mail que informou no início, e o resultado (resumo + PDF) também vai para o e-mail do responsável, guardado na pasta **Testes DISC** do Gmail, por meio de um Google Apps Script na conta dele. Veja [`apps-script/README.md`](apps-script/README.md).
 
 ## Como funciona
 
-1. **Seus dados:** nome, e-mail, cargo, área, empresa, nível, tempo de experiência e objetivo da avaliação.
+1. **Seus dados:** nome, e-mail (obrigatório, para receber o relatório), cargo, área, empresa, nível, tempo de experiência e objetivo da avaliação.
 2. **Questionário:** 40 linhas (10 por fator) em 4 partes. Cada linha traz duas frases opostas e seis posições, sem posição neutra. As frases de maior intensidade alternam de lado.
 3. **Resultado:** gráfico de colunas, radar, rosca, barra de distribuição, mapa dos estilos (quadrantes), eixos de ritmo e foco, ranking de 0 a 100, matriz dos 16 padrões, dispersão das respostas e evolução por etapa.
 4. **Relatório em PDF (12 páginas):** capa, sumário e dados, visão geral, distribuição e mapa, intensidade e padrão, os quatro fatores, dia a dia, comunicação e liderança, relação com outros estilos, plano de desenvolvimento de 90 dias, consistência das respostas e glossário.
